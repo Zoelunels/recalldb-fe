@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - run: bun run lint
+      - run: bun run typecheck
+      - run: bun run test
+      - run: bun run build
+        env:
+          VITE_API_URL: http://localhost:8000
+      - name: Dependency audit
+        run: bun audit --audit-level=high
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Scan full history with gitleaks
+        run: docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.24.3 git /repo --redact --no-banner
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: build-test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build -t recalldb-fe:ci .
+      - name: Serve and probe
+        run: |
+          docker run -d --name fe -p 8088:8080 recalldb-fe:ci
+          sleep 3
+          curl -fsS http://localhost:8088/healthz
+          curl -fsS http://localhost:8088/w/some/deep/link | grep -q '<div id="root">'
+          curl -fsSI http://localhost:8088/ | grep -qi 'content-security-policy'
+
+  # Runs the published recalldb-be (from its own repository) with Docker Compose and drives this
+  # frontend against the real API and worker. No backend source is copied into this repository.
+  e2e:
+    runs-on: ubuntu-latest
+    needs: build-test
+    env:
+      JWT_SECRET: ci-only-secret-ci-only-secret-ci-only-secret
+      CORS_ORIGINS: http://localhost:5173
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository_owner }}/recalldb-be
+          path: backend
+      - name: Start recalldb-be (api + worker + postgres/pgvector + redis)
+        working-directory: backend
+        run: docker compose up -d --build --wait
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps chromium
+      - run: mkdir -p screenshots && bun run e2e
+        env:
+          E2E_API_URL: http://localhost:8000
+          E2E_SCREENSHOTS: screenshots
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-results
+          path: |
+            playwright-report
+            screenshots
+          if-no-files-found: ignore
+      - if: always()
+        working-directory: backend
+        run: docker compose logs api worker; docker compose down -v
