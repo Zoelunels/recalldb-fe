@@ -57,7 +57,10 @@ export function AskPage() {
     return msg ? { msg, marker: selected?.messageId === msg.id ? selected.marker : msg.citations[0]?.marker ?? null } : null;
   }, [list, selected, lastAnswer]);
 
-  useEffect(() => bottom.current?.scrollIntoView?.({ block: "end" }), [list.length, ask.isPending]);
+  // Braces matter: newer browsers return a Promise from scrollIntoView, and an effect must return a cleanup or nothing.
+  useEffect(() => {
+    void bottom.current?.scrollIntoView?.({ block: "end" });
+  }, [list.length, ask.isPending]);
 
   function submit(e?: FormEvent) {
     e?.preventDefault();
