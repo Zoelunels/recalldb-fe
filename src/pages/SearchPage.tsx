@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { Highlighted, TraceDetails } from "../components/evidence";
 import { Badge, Button, Card, Empty, ErrorNote, Input, PageHeader, Select } from "../components/ui";
 import { api, type SearchInput } from "../lib/api";
-import { formatScore, MEDIA_LABEL } from "../lib/format";
+import { formatScore, location, MEDIA_LABEL } from "../lib/format";
 import type { Strategy } from "../lib/types";
 import { qk, useWorkspaceId } from "../lib/workspace";
 
@@ -92,7 +92,7 @@ export function SearchPanel({ collectionId, allowScope }: { collectionId?: strin
                         <Link to={`/w/${w}/documents/${r.document_id}?chunk=${r.chunk_id}`} className="font-medium text-slate-900 hover:underline">
                           {r.rank}. {r.document_title}
                         </Link>
-                        <p className="text-xs text-slate-500">{r.location}</p>
+                        <p className="text-xs text-slate-500">{location(r)}</p>
                       </div>
                       <div className="flex flex-wrap gap-1 text-xs">
                         <Badge>{MEDIA_LABEL[r.media_type]}</Badge>

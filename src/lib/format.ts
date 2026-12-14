@@ -6,9 +6,20 @@ export function formatBytes(n: number): string {
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
 
+function parseDate(iso: string | null | undefined): Date | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** Date and time, or "—" when the value is missing or not a valid timestamp (never "Invalid Date"). */
 export function formatDate(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  return new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  return parseDate(iso)?.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) ?? "—";
+}
+
+/** Time of day, or "" when the value is missing or not a valid timestamp. */
+export function formatTime(iso: string | null | undefined): string {
+  return parseDate(iso)?.toLocaleTimeString() ?? "";
 }
 
 export function relativeTime(iso: string, now = Date.now()): string {

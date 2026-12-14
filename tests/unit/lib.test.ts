@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError, configureApi, qs, request } from "../../src/lib/api";
-import { formatBytes, location, parseAnswer, relativeTime, splitQuote } from "../../src/lib/format";
+import { formatBytes, formatDate, formatTime, location, parseAnswer, relativeTime, splitQuote } from "../../src/lib/format";
 import { checkFile, loginSchema, registerSchema, validate } from "../../src/lib/schemas";
 import type { Citation } from "../../src/lib/types";
 
@@ -26,8 +26,18 @@ describe("format", () => {
     expect(splitQuote("Some passage", "not present")).toEqual(["Some passage", "", ""]);
   });
 
+  it("never renders \"Invalid Date\" for missing or malformed timestamps", () => {
+    expect(formatDate(undefined)).toBe("—");
+    expect(formatDate("not a date")).toBe("—");
+    expect(formatTime(undefined)).toBe("");
+    expect(formatTime("garbage")).toBe("");
+    expect(formatTime("2026-12-14T10:00:00+00:00")).not.toBe("");
+    expect(formatDate("2026-12-14T10:00:00+00:00")).not.toContain("Invalid");
+  });
+
   it("describes source locations", () => {
     expect(location({ section: "Handbook > Leave", page_start: null, page_end: null, line_start: 3, line_end: 5 })).toBe("Handbook › Leave · lines 3–5");
+    expect(location({ section: "Notes", page_start: null, page_end: null, line_start: 5, line_end: 5 })).toBe("Notes · line 5");
     expect(location({ section: null, page_start: 2, page_end: 3, line_start: null, line_end: null })).toBe("pp. 2–3");
     expect(location({ section: null, page_start: 4, page_end: 4, line_start: null, line_end: null })).toBe("p. 4");
     expect(location({ section: null, page_start: null, page_end: null, line_start: null, line_end: null })).toBe("Location unavailable");
