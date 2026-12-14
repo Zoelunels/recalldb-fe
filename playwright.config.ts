@@ -7,8 +7,11 @@ import { defineConfig, devices } from "@playwright/test";
  * E2E_API_URL      API base URL (default http://localhost:8000)
  * E2E_SCREENSHOTS  folder to write documentation screenshots to (optional)
  * PW_CHANNEL       optional installed browser channel, e.g. "msedge" or "chrome"
+ * E2E_PORT         port for the frontend dev server (default 5173; add its origin to the API's CORS_ORIGINS)
  */
 const API_URL = process.env.E2E_API_URL ?? "http://localhost:8000";
+const PORT = Number(process.env.E2E_PORT ?? 5173);
+const BASE_URL = `http://localhost:${PORT}`;
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -19,7 +22,7 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
   use: {
-    baseURL: "http://localhost:5173",
+    baseURL: BASE_URL,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     viewport: { width: 1400, height: 900 },
@@ -31,8 +34,8 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "bun run dev",
-    url: "http://localhost:5173",
+    command: `bun run dev --port ${PORT}`,
+    url: BASE_URL,
     reuseExistingServer: !process.env.CI,
     env: { VITE_API_URL: API_URL },
     timeout: 60_000,

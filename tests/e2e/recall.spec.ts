@@ -1,4 +1,4 @@
-import { type APIRequestContext, type Browser, expect, type Page, request, test } from "@playwright/test";
+import { type APIRequestContext, type Browser, type BrowserContext, expect, type Page, request, test } from "@playwright/test";
 
 /**
  * The full RecallDB journey through the real UI, API and background worker:
@@ -32,7 +32,12 @@ let workspaceId = "";
 let conversationUrl = "";
 
 async function shot(page: Page, name: string) {
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: false });
+  if (!SHOTS) return;
+  // Never capture a half-loaded page: wait for session restore, a page heading and any loading spinners.
+  await expect(page.getByText("Restoring your session…")).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+  await expect(page.getByRole("status")).toHaveCount(0);
+  await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: false });
 }
 
 async function register(who: { name: string; email: string }) {
@@ -40,8 +45,13 @@ async function register(who: { name: string; email: string }) {
   expect(r.status()).toBe(201);
 }
 
+/** Browser contexts opened by signIn; closed after each test so memory does not grow across the journey. */
+const openContexts: BrowserContext[] = [];
+
 async function signIn(browser: Browser, email: string): Promise<Page> {
-  const page = await (await browser.newContext()).newPage();
+  const context = await browser.newContext();
+  openContexts.push(context);
+  const page = await context.newPage();
   await page.goto("/login");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(PASSWORD);
@@ -75,6 +85,10 @@ test.beforeAll(async () => {
   await register(outsider);
 });
 
+test.afterEach(async () => {
+  await Promise.all(openContexts.splice(0).map((c) => c.close()));
+});
+
 test.describe.serial("RecallDB journey", () => {
   test("owner registers and creates a workspace", async ({ page }) => {
     await page.goto("/register");
@@ -103,14 +117,15 @@ test.describe.serial("RecallDB journey", () => {
     await page.getByRole("button", { name: "Upload", exact: true }).click();
     await page.getByRole("link", { name: /Uploaded/ }).click();
     await expect(page.getByText("indexed", { exact: true }).first()).toBeVisible({ timeout: 60_000 });
-    await expect(page.getByText("Greenhouse Operations › Watering schedule · lines 5–5")).toBeVisible();
+    await expect(page.getByText("Greenhouse Operations › Watering schedule · line 5")).toBeVisible();
     await expect(page.getByLabel("Processing log")).toContainText("indexed");
+    await expect(page.getByLabel("Processing log")).not.toContainText("Invalid Date");
     await shot(page, "05-processing-detail");
 
     await page.goto(`/w/${workspaceId}/documents`);
     await expect(page.getByRole("row")).toHaveCount(9);
-    await expect(page.getByText(/^(queued|processing)$/)).toHaveCount(0, { timeout: 60_000 });
-    await expect(page.getByText("indexed", { exact: true })).toHaveCount(8);
+    await expect(page.getByRole("cell", { name: /^(queued|processing)$/ })).toHaveCount(0, { timeout: 60_000 });
+    await expect(page.getByRole("cell", { name: "indexed", exact: true })).toHaveCount(8);
     await shot(page, "03-document-library");
     await page.goto(`/w/${workspaceId}/upload`);
     await shot(page, "04-upload");
@@ -170,6 +185,7 @@ test.describe.serial("RecallDB journey", () => {
     await page.getByLabel("Question").fill("What is the daily per diem for domestic travel?");
     await page.getByRole("button", { name: "Ask" }).click();
     await expect(page.getByRole("note")).toContainText("Sources disagree");
+    await expect(page.getByRole("note")).toContainText("Travel Policy (2024) [1] says 60; Travel Policy Update (2025) [2] says 75.");
     await expect(page.getByRole("note")).toContainText("75");
     await shot(page, "09b-ask-conflict");
 
@@ -190,7 +206,10 @@ test.describe.serial("RecallDB journey", () => {
     await expect(page.getByText("Documents (1)")).toBeVisible();
     await page.getByLabel("Search query").fill("annual leave days");
     await page.getByRole("button", { name: "Search" }).click();
-    await expect(page.getByText("Employee Handbook")).toHaveCount(0);
+    // Wait for the search to finish, then check its results. (The "Add a document" dropdown on this page
+    // legitimately lists the Handbook, which is not in the collection.)
+    await expect(page.getByText("Retrieval trace")).toBeVisible();
+    await expect(page.getByRole("listitem").filter({ hasText: "Employee Handbook" })).toHaveCount(0);
     await page.getByLabel("Search query").fill("when is the greenhouse watered");
     await page.getByRole("button", { name: "Search" }).click();
     await expect(page.getByRole("listitem").filter({ hasText: "06:30" }).first()).toBeVisible();
@@ -206,11 +225,11 @@ test.describe.serial("RecallDB journey", () => {
     const page = await signIn(browser, owner.email);
     await page.goto(`/w/${workspaceId}/evaluations`);
     await page.getByRole("button", { name: "Start run" }).click();
-    const recall = page.getByRole("row", { name: /Recall@K/ });
+    const recall = page.getByRole("row", { name: /^Recall@K/ });
     await expect(recall).toContainText("Deterministic", { timeout: 60_000 });
     await expect(recall).toContainText(/\d\.\d{3}/);
-    await expect(page.getByRole("row", { name: /Judge faithfulness/ })).toContainText("n/a");
-    await expect(page.getByRole("row", { name: /Lexical faithfulness/ })).toContainText("Lexical proxy");
+    await expect(page.getByRole("row", { name: /^Judge faithfulness/ })).toContainText("n/a");
+    await expect(page.getByRole("row", { name: /^Lexical faithfulness/ })).toContainText("Lexical proxy");
     await shot(page, "11-evaluation");
     await page.getByRole("link", { name: "Case results →" }).click();
     await expect(page.getByText(/1\. How many days of paid annual leave/)).toBeVisible();
