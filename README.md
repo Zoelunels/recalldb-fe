@@ -30,7 +30,19 @@ Testing Library, Playwright.
 | 11 | Evaluation dashboard | `/w/:id/evaluations[/:runId]` | Start runs, metrics labelled *Deterministic*, *Lexical proxy* or *LLM judge*, deltas against the previous run, run history, per-case results with relevant hits marked |
 | 12 | Settings | `/w/:id/settings` | Profile, sign out everywhere, workspace details, members and roles, providers, recent activity, delete workspace |
 
-Screenshots: [docs/screenshots](docs/screenshots). They are captured by the Playwright run against the real API.
+### Screenshots
+
+Captured by the Playwright journey against a real recalldb-be API and worker (PostgreSQL + pgvector, Redis),
+with the fictional Lumen Fieldworks demo data and the deterministic demo providers. All of them are in
+[docs/screenshots](docs/screenshots).
+
+| | |
+|---|---|
+| **Dashboard**<br>![Dashboard](docs/screenshots/02-dashboard.png) | **Document library**<br>![Document library](docs/screenshots/03-document-library.png) |
+| **Upload**<br>![Upload](docs/screenshots/04-upload.png) | **Processing status and log**<br>![Processing detail](docs/screenshots/05-processing-detail.png) |
+| **Collection detail with scoped search**<br>![Collection detail](docs/screenshots/07-collection-detail.png) | **Search with highlights and trace**<br>![Search](docs/screenshots/08-search.png) |
+| **Q&A with citation inspection**<br>![Cited answer](docs/screenshots/09-ask-citations.png) | **Conflicting sources**<br>![Conflict warning](docs/screenshots/09b-ask-conflict.png) |
+| **Evaluation dashboard**<br>![Evaluation](docs/screenshots/11-evaluation.png) | **Settings and members**<br>![Settings](docs/screenshots/12-settings.png) |
 
 ## Honesty in the interface
 
@@ -60,7 +72,7 @@ Identical locally and in [CI](.github/workflows/ci.yml):
 ```bash
 bun run lint          # oxlint
 bun run typecheck     # tsc -b, strict, noUncheckedIndexedAccess
-bun run test          # Vitest: 25 unit / component / page tests
+bun run test          # Vitest: 27 unit / component / page tests
 bun run build
 bun run e2e           # Playwright against a running recalldb-be (see below)
 ```
@@ -87,6 +99,7 @@ the workspace, and a scanned PDF failing with `NO_EXTRACTABLE_TEXT`.
 # backend running on :8000 with CORS_ORIGINS including http://localhost:5173
 bunx playwright install chromium        # or PW_CHANNEL=msedge / chrome to use an installed browser
 E2E_SCREENSHOTS=docs/screenshots bun run e2e
+# Port 5173 taken? E2E_PORT=5199 bun run e2e  (and add http://localhost:5199 to the API's CORS_ORIGINS)
 ```
 
 In CI, the `e2e` job checks out the published `recalldb-be` repository, starts its Docker Compose stack
