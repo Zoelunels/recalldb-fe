@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -33,7 +33,10 @@ function renderAt(path: string) {
   return router;
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+});
 
 describe("auth flow", () => {
   it("redirects anonymous users to sign in", async () => {
@@ -115,6 +118,8 @@ describe("workspace pages", () => {
   });
 
   it("ask page shows the answer, an inspectable citation and the evidence panel", async () => {
+    // Like current Chromium/Edge, which return a Promise here (jsdom returns undefined).
+    Object.defineProperty(Element.prototype, "scrollIntoView", { configurable: true, value: vi.fn(() => Promise.resolve()) });
     const answer = {
       id: "a1", role: "assistant", content: "Full-time staff receive 25 days of paid annual leave. [1]", answer_status: "answered",
       provider: "extractive-demo", created_at: "2026-01-01T00:00:00Z",
@@ -141,6 +146,27 @@ describe("workspace pages", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/w/ws1/ask/conv1"));
     expect(await screen.findByText("Strong evidence")).toBeInTheDocument();
     expect(screen.getAllByText("Full-time staff receive 25 days of paid annual leave.").some((n) => n.tagName === "MARK")).toBe(true);
+  });
+
+  it("upload keeps every selected file even though the browser empties the input's live FileList", async () => {
+    signedIn(() => json(200, empty));
+    renderAt("/w/ws1/upload");
+    await screen.findByRole("heading", { name: "Upload documents" });
+    const input = document.querySelector<HTMLInputElement>("#file-input")!;
+    // Emulate the browser: input.files is live, and setting value = "" empties it in place.
+    let live: File[] = [];
+    Object.defineProperty(input, "files", { configurable: true, get: () => Object.assign(live, { item: (i: number) => live[i] ?? null }) });
+    Object.defineProperty(input, "value", { configurable: true, get: () => "", set: () => { live.length = 0; } });
+    const select = (file: File) => { live = [file]; input.dispatchEvent(new Event("change", { bubbles: true })); };
+    // Two selections before React renders, so the second state update cannot be computed eagerly.
+    act(() => {
+      select(new File(["# Notes"], "notes.md", { type: "text/markdown" }));
+      select(new File(["MZ"], "malware.exe", { type: "application/octet-stream" }));
+    });
+    expect(await screen.findByText("notes.md")).toBeInTheDocument();
+    expect(screen.getByText("malware.exe")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Only PDF, TXT and Markdown files are supported");
+    expect(screen.getByRole("button", { name: "Upload" })).toBeEnabled();
   });
 
   it("a workspace the user cannot access shows the API error instead of data", async () => {

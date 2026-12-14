@@ -6,7 +6,7 @@ import {
   StatusBadge,
 } from "../components/ui";
 import { api, downloadFile } from "../lib/api";
-import { formatBytes, formatDate, location, MEDIA_LABEL, PROCESSING, relativeTime } from "../lib/format";
+import { formatBytes, formatDate, formatTime, location, MEDIA_LABEL, PROCESSING, relativeTime } from "../lib/format";
 import { checkFile } from "../lib/schemas";
 import type { DocumentDetail, DocStatus } from "../lib/types";
 import { qk, useWorkspaceId } from "../lib/workspace";
@@ -100,13 +100,13 @@ export function UploadPage() {
 
   function add(files: FileList | null) {
     if (!files) return;
-    setItems((prev) => [
-      ...prev,
-      ...Array.from(files).map((file): UploadItem => {
-        const err = checkFile(file);
-        return err ? { file, state: "error", error: err } : { file, state: "pending" };
-      }),
-    ]);
+    // Copy now: a FileList is live. Resetting the input (done right after this call) empties it, and a
+    // drop's dataTransfer is cleared after the event, while React may run a state updater later.
+    const added = Array.from(files, (file): UploadItem => {
+      const err = checkFile(file);
+      return err ? { file, state: "error", error: err } : { file, state: "pending" };
+    });
+    if (added.length > 0) setItems((prev) => [...prev, ...added]);
   }
 
   async function uploadAll() {
@@ -293,7 +293,7 @@ export function DocumentDetailPage() {
                   {job.log.map((e, i) => (
                     <li key={i}>
                       <span className={cx("font-medium", e.event === "failed" ? "text-rose-700" : e.event === "retry_scheduled" ? "text-amber-700" : "text-slate-800")}>{e.event}</span>
-                      <span className="text-slate-500"> · {new Date(e.at).toLocaleTimeString()}</span>
+                      {formatTime(e.at) && <span className="text-slate-500"> · {formatTime(e.at)}</span>}
                       <p className="text-slate-600">{e.message}</p>
                     </li>
                   ))}
