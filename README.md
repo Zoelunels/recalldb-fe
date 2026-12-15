@@ -7,8 +7,8 @@ documents into a workspace, watch them being processed, search them, and ask que
 built from cited passages you can open and check, and the app says so plainly when the documents do not
 contain the answer.
 
-API: **[recalldb-be](https://github.com/Zoelunels/recalldb-be)** (FastAPI, PostgreSQL + pgvector). This app
-only talks to it over HTTP; there is no shared code.
+API: **`recalldb-be`** (FastAPI, PostgreSQL + pgvector; private repository). This app
+only talks to it over HTTP; there is no shared code. The API contract is published in [docs/api](docs/api/API.md).
 
 Stack: React 19, TypeScript (strict), Vite, Tailwind CSS 4, TanStack Query, React Router, Zod, Vitest +
 Testing Library, Playwright.
@@ -102,7 +102,7 @@ E2E_SCREENSHOTS=docs/screenshots bun run e2e
 # Port 5173 taken? E2E_PORT=5199 bun run e2e  (and add http://localhost:5199 to the API's CORS_ORIGINS)
 ```
 
-In CI, the `e2e` job checks out the published `recalldb-be` repository, starts its Docker Compose stack
+In CI, the `e2e` job checks out the private `recalldb-be` repository (read-only deploy key, secret `BACKEND_DEPLOY_KEY`), starts its Docker Compose stack
 (PostgreSQL + pgvector, Redis, API, worker) and runs this suite against it.
 
 ## Architecture

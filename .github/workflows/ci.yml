@@ -49,8 +49,10 @@ jobs:
           curl -fsS http://localhost:8088/w/some/deep/link | grep -q '<div id="root">'
           curl -fsSI http://localhost:8088/ | grep -qi 'content-security-policy'
 
-  # Runs the published recalldb-be (from its own repository) with Docker Compose and drives this
+  # Runs recalldb-be (from its own, private repository) with Docker Compose and drives this
   # frontend against the real API and worker. No backend source is copied into this repository.
+  # Access: BACKEND_DEPLOY_KEY is the private half of a read-only deploy key installed on
+  # recalldb-be only. It is used by the backend checkout step and nowhere else.
   e2e:
     runs-on: ubuntu-latest
     needs: build-test
@@ -58,11 +60,25 @@ jobs:
       JWT_SECRET: ci-only-secret-ci-only-secret-ci-only-secret
       CORS_ORIGINS: http://localhost:5173
     steps:
+      - name: Require read access to the private backend
+        env:
+          HAS_KEY: ${{ secrets.BACKEND_DEPLOY_KEY != '' }}
+        run: |
+          if [ "$HAS_KEY" != "true" ]; then
+            echo "::error::Secret BACKEND_DEPLOY_KEY is not available (read-only deploy key for recalldb-be). See docs/api/README.md."
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ github.repository_owner }}/recalldb-be
           path: backend
+          ssh-key: ${{ secrets.BACKEND_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Published API contract matches the backend
+        run: |
+          diff -u backend/docs/API.md docs/api/API.md
+          diff -u backend/docs/openapi.json docs/api/openapi.json
       - name: Start recalldb-be (api + worker + postgres/pgvector + redis)
         working-directory: backend
         run: docker compose up -d --build --wait
